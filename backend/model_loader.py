@@ -1,4 +1,4 @@
-﻿from pathlib import Path
+from pathlib import Path
 from ultralytics import YOLO
 
 MODELS_DIR = Path(__file__).resolve().parent / "models"
@@ -6,6 +6,7 @@ CUSTOM_WEIGHTS = MODELS_DIR / "best.pt"
 FALLBACK_WEIGHTS = "yolov8n.pt"
 
 DEFECT_CLASS_MAP = {
+    "0": "Pothole",
     "pothole": "Pothole",
     "D40": "Pothole",
     "longitudinal_crack": "Longitudinal Crack",
