@@ -1,11 +1,11 @@
 ﻿import base64
 import cv2
 import numpy as np
-from ultralytics import YOLO
+from model_loader import load_road_defect_model, normalize_defect_label
 
 class RoadDefectDetector:
-    def __init__(self, model_path: str = "yolov8n.pt"):
-        self.model = YOLO(model_path)
+    def __init__(self):
+        self.model, self.model_mode = load_road_defect_model()
 
     def _calculate_severity(self, area_ratio: float, confidence: float) -> str:
         if area_ratio >= 0.08 or (area_ratio >= 0.04 and confidence >= 0.75):
@@ -31,7 +31,8 @@ class RoadDefectDetector:
             x1, y1, x2, y2 = [float(coord) for coord in box.xyxy[0].tolist()]
             conf = float(box.conf[0].item())
             cls_id = int(box.cls[0].item())
-            label = result.names.get(cls_id, "road_defect")
+            raw_label = result.names.get(cls_id, "road_defect")
+            label = normalize_defect_label(raw_label)
 
             box_area = max(0.0, (x2 - x1) * (y2 - y1))
             area_ratio = box_area / total_area if total_area > 0 else 0.0
@@ -50,6 +51,7 @@ class RoadDefectDetector:
         annotated_b64 = base64.b64encode(buffer).decode("utf-8")
 
         return {
+            "model_mode": self.model_mode,
             "image_width": width,
             "image_height": height,
             "total_defects": len(detections),
