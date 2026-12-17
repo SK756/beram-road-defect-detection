@@ -3,32 +3,66 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BeRAM — Road Defect Detection & GPS Mapping</title>
+  <title>BeRAM — Smart-City Road Defect Command Dashboard</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <header class="topbar">
-    <div>
-      <h1>BeRAM Road Inspector</h1>
-      <p>Real-Time Pothole & Crack AI Detection + GPS Geotagging</p>
+    <div class="brand">
+      <div class="logo-dot"></div>
+      <div>
+        <h1>BeRAM Road Command Dashboard</h1>
+        <p>Real-Time YOLOv8 Pothole & Crack Inspection • GPS Geotagging</p>
+      </div>
     </div>
-    <span id="gps-badge" class="badge badge-warn">GPS: Locating...</span>
+    <div class="top-actions">
+      <span id="gps-badge" class="badge badge-warn">GPS: Locating...</span>
+      <button id="export-csv-btn" class="btn btn-outline btn-sm">Export CSV</button>
+    </div>
   </header>
 
   <main class="container">
+    <section class="kpi-grid full-width">
+      <div class="kpi-card">
+        <span class="kpi-label">Total Inspections</span>
+        <strong id="kpi-scans" class="kpi-value">0</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Defects Detected</span>
+        <strong id="kpi-defects" class="kpi-value">0</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">High-Severity Alerts</span>
+        <strong id="kpi-high" class="kpi-value text-high">0</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Avg Confidence</span>
+        <strong id="kpi-conf" class="kpi-value">--</strong>
+      </div>
+    </section>
+
     <section class="card">
-      <h2>1. Capture or Upload Road Frame</h2>
+      <div class="card-head">
+        <h2>1. Capture or Upload Frame</h2>
+        <button id="refresh-gps-btn" class="btn-link">Refresh GPS</button>
+      </div>
+
       <div class="camera-box">
         <video id="camera-stream" autoplay playsinline muted></video>
         <canvas id="capture-canvas" hidden></canvas>
       </div>
 
+      <div class="slider-row">
+        <label for="conf-slider">Confidence Threshold: <strong id="conf-val">0.25</strong></label>
+        <input id="conf-slider" type="range" min="0.10" max="0.90" step="0.05" value="0.25" />
+      </div>
+
       <div class="controls">
-        <button id="start-cam-btn" class="btn btn-secondary">Start Rear Camera</button>
+        <button id="start-cam-btn" class="btn btn-secondary">Start Camera</button>
         <button id="capture-btn" class="btn btn-primary" disabled>Capture & Analyze</button>
         <label class="btn btn-outline">
-          Upload Road Photo
+          Upload Photo
           <input type="file" id="file-input" accept="image/*" hidden />
         </label>
       </div>
@@ -36,22 +70,64 @@
       <div class="coords-bar">
         <span>Lat: <strong id="lat-val">--</strong></span>
         <span>Lng: <strong id="lng-val">--</strong></span>
-        <button id="refresh-gps-btn" class="btn-link">Refresh GPS</button>
       </div>
     </section>
 
     <section class="card">
-      <h2>2. AI Inspection Result</h2>
-      <div id="status-msg" class="status">Ready. Capture a live road frame or upload a photo.</div>
+      <div class="card-head">
+        <h2>2. AI Inspection Result</h2>
+        <span id="status-pill" class="pill">Ready</span>
+      </div>
+      <div id="status-msg" class="status">Upload a road photo or capture a live frame to run YOLOv8 inference.</div>
+
       <div id="result-preview" class="preview-wrap" hidden>
-        <img id="annotated-img" alt="Annotated Road Defect" />
+        <div class="compare-grid">
+          <figure>
+            <figcaption>Original</figcaption>
+            <img id="original-img" alt="Original Road Frame" />
+          </figure>
+          <figure>
+            <figcaption>YOLOv8 Annotated</figcaption>
+            <img id="annotated-img" alt="Annotated Road Defect" />
+          </figure>
+        </div>
         <div id="defect-list" class="defect-list"></div>
       </div>
     </section>
 
     <section class="card full-width">
-      <h2>3. Live Geotagged Defect Map</h2>
+      <div class="card-head">
+        <h2>3. Live Geotagged Defect Map</h2>
+        <div class="legend">
+          <span><i class="dot dot-high"></i> High</span>
+          <span><i class="dot dot-med"></i> Medium</span>
+          <span><i class="dot dot-low"></i> Low</span>
+        </div>
+      </div>
       <div id="map"></div>
+    </section>
+
+    <section class="card full-width">
+      <div class="card-head">
+        <h2>4. Inspection History Log</h2>
+        <span id="log-count" class="muted">0 record(s)</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Timestamp</th>
+              <th>Defects</th>
+              <th>Top Severity</th>
+              <th>Coordinates</th>
+            </tr>
+          </thead>
+          <tbody id="history-body">
+            <tr><td colspan="5" class="muted empty-row">No inspections logged yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
     </section>
   </main>
 

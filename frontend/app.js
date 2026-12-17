@@ -5,14 +5,19 @@
 let currentLat = null;
 let currentLng = null;
 let stream = null;
+let allHistoryItems = [];
 
 const video = document.getElementById("camera-stream");
 const canvas = document.getElementById("capture-canvas");
 const startCamBtn = document.getElementById("start-cam-btn");
 const captureBtn = document.getElementById("capture-btn");
 const fileInput = document.getElementById("file-input");
+const confSlider = document.getElementById("conf-slider");
+const confVal = document.getElementById("conf-val");
 const statusMsg = document.getElementById("status-msg");
+const statusPill = document.getElementById("status-pill");
 const resultPreview = document.getElementById("result-preview");
+const originalImg = document.getElementById("original-img");
 const annotatedImg = document.getElementById("annotated-img");
 const defectList = document.getElementById("defect-list");
 
@@ -21,6 +26,10 @@ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
   attribution: "&copy; OpenStreetMap contributors"
 }).addTo(map);
 const markersLayer = L.layerGroup().addTo(map);
+
+confSlider.addEventListener("input", () => {
+  confVal.textContent = Number(confSlider.value).toFixed(2);
+});
 
 function updateGPS() {
   const badge = document.getElementById("gps-badge");
@@ -46,6 +55,19 @@ function updateGPS() {
   );
 }
 
+function getTopSeverity(detections) {
+  if (!detections || !detections.length) return "Low";
+  if (detections.some(d => d.severity === "High")) return "High";
+  if (detections.some(d => d.severity === "Medium")) return "Medium";
+  return "Low";
+}
+
+function severityColor(sev) {
+  if (sev === "High") return "#ef4444";
+  if (sev === "Medium") return "#f59e0b";
+  return "#10b981";
+}
+
 startCamBtn.addEventListener("click", async () => {
   try {
     stream = await navigator.mediaDevices.getUserMedia({
@@ -55,8 +77,8 @@ startCamBtn.addEventListener("click", async () => {
     video.srcObject = stream;
     captureBtn.disabled = false;
     startCamBtn.textContent = "Camera Active";
-  } catch (err) {
-    statusMsg.textContent = "Camera access blocked or unavailable. Use 'Upload Road Photo' instead.";
+  } catch {
+    statusMsg.textContent = "Camera unavailable or blocked. Use 'Upload Photo' instead.";
   }
 });
 
@@ -74,9 +96,13 @@ fileInput.addEventListener("change", (e) => {
 });
 
 async function sendFrameForDetection(imageBlob, filename) {
+  originalImg.src = URL.createObjectURL(imageBlob);
+  statusPill.textContent = "Analyzing...";
   statusMsg.textContent = "Running YOLOv8 road defect inference...";
+
   const formData = new FormData();
   formData.append("file", imageBlob, filename);
+  formData.append("confidence", confSlider.value);
   if (currentLat !== null) formData.append("latitude", currentLat);
   if (currentLng !== null) formData.append("longitude", currentLng);
 
@@ -85,43 +111,101 @@ async function sendFrameForDetection(imageBlob, filename) {
     if (!res.ok) throw new Error(Server error ());
     const data = await res.json();
     renderResult(data);
-    loadAllPins();
+    loadDashboardData();
   } catch (err) {
-    statusMsg.textContent = Detection failed: . Ensure backend is running.;
+    statusPill.textContent = "Error";
+    statusMsg.textContent = Detection failed: . Ensure backend is running on port 8000.;
   }
 }
 
 function renderResult(data) {
   resultPreview.hidden = false;
   annotatedImg.src = data.annotated_image_base64;
-  statusMsg.textContent = Detected  defect(s) [ID: ];
+  statusPill.textContent = ${data.total_defects} defect(s);
+  statusMsg.textContent = Inspection # complete using threshold .;
 
   defectList.innerHTML = data.detections.length
     ? data.detections.map((d) => 
         <div class="defect-item">
-          <span><strong></strong> (% | % frame)</span>
-          <span class="sev-"> Severity</span>
+          <span><strong></strong> • % conf • % frame</span>
+          <span class="sev-"></span>
         </div>
       ).join("")
-    : <div class="defect-item">No potholes or road cracks detected above threshold.</div>;
+    : <div class="defect-item">No road defects detected above threshold.</div>;
 }
 
-async function loadAllPins() {
+async function loadDashboardData() {
   try {
     const res = await fetch(${API_BASE}/api/detections);
     const data = await res.json();
+    allHistoryItems = data.items || [];
+
+    let totalDefects = 0;
+    let highCount = 0;
+    let confSum = 0;
+    let confCount = 0;
+
     markersLayer.clearLayers();
-    data.items.forEach((item) => {
+    const rows = [];
+
+    allHistoryItems.forEach((item) => {
+      const topSev = getTopSeverity(item.detections);
+      totalDefects += item.total_defects || 0;
+      (item.detections || []).forEach((d) => {
+        if (d.severity === "High") highCount++;
+        confSum += d.confidence;
+        confCount++;
+      });
+
       if (item.latitude && item.longitude) {
-        const summary = item.detections.map(d => ${d.defect_type} ()).join(", ") || "Clean road";
-        L.marker([item.latitude, item.longitude])
+        const summary = (item.detections || []).map(d => ${d.defect_type} ()).join(", ") || "Clean road";
+        L.circleMarker([item.latitude, item.longitude], {
+          radius: 9,
+          color: "#ffffff",
+          weight: 2,
+          fillColor: severityColor(topSev),
+          fillOpacity: 0.9
+        })
           .bindPopup(<strong>Incident #</strong><br><br><small></small>)
           .addTo(markersLayer);
       }
+
+      const coords = (item.latitude && item.longitude) ? ${item.latitude},  : "N/A";
+      rows.push(
+        <tr>
+          <td><code></code></td>
+          <td></td>
+          <td></td>
+          <td class="sev-"></td>
+          <td></td>
+        </tr>
+      );
     });
+
+    document.getElementById("kpi-scans").textContent = allHistoryItems.length;
+    document.getElementById("kpi-defects").textContent = totalDefects;
+    document.getElementById("kpi-high").textContent = highCount;
+    document.getElementById("kpi-conf").textContent = confCount ? ${((confSum / confCount) * 100).toFixed(1)}% : "--";
+    document.getElementById("log-count").textContent = ${allHistoryItems.length} record(s);
+    document.getElementById("history-body").innerHTML = rows.length
+      ? rows.reverse().join("")
+      : <tr><td colspan="5" class="muted empty-row">No inspections logged yet.</td></tr>;
   } catch (_) {}
 }
 
+document.getElementById("export-csv-btn").addEventListener("click", () => {
+  if (!allHistoryItems.length) return;
+  const header = "id,timestamp,latitude,longitude,total_defects,top_severity\n";
+  const body = allHistoryItems.map(i =>
+    ${i.id},,,,,
+  ).join("\n");
+  const blob = new Blob([header + body], { type: "text/csv" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "beram_road_inspections.csv";
+  a.click();
+});
+
 document.getElementById("refresh-gps-btn").addEventListener("click", updateGPS);
 updateGPS();
-loadAllPins();
+loadDashboardData();
