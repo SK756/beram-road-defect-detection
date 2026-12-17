@@ -1,0 +1,61 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BeRAM — Road Defect Detection & GPS Mapping</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>BeRAM Road Inspector</h1>
+      <p>Real-Time Pothole & Crack AI Detection + GPS Geotagging</p>
+    </div>
+    <span id="gps-badge" class="badge badge-warn">GPS: Locating...</span>
+  </header>
+
+  <main class="container">
+    <section class="card">
+      <h2>1. Capture or Upload Road Frame</h2>
+      <div class="camera-box">
+        <video id="camera-stream" autoplay playsinline muted></video>
+        <canvas id="capture-canvas" hidden></canvas>
+      </div>
+
+      <div class="controls">
+        <button id="start-cam-btn" class="btn btn-secondary">Start Rear Camera</button>
+        <button id="capture-btn" class="btn btn-primary" disabled>Capture & Analyze</button>
+        <label class="btn btn-outline">
+          Upload Road Photo
+          <input type="file" id="file-input" accept="image/*" hidden />
+        </label>
+      </div>
+
+      <div class="coords-bar">
+        <span>Lat: <strong id="lat-val">--</strong></span>
+        <span>Lng: <strong id="lng-val">--</strong></span>
+        <button id="refresh-gps-btn" class="btn-link">Refresh GPS</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>2. AI Inspection Result</h2>
+      <div id="status-msg" class="status">Ready. Capture a live road frame or upload a photo.</div>
+      <div id="result-preview" class="preview-wrap" hidden>
+        <img id="annotated-img" alt="Annotated Road Defect" />
+        <div id="defect-list" class="defect-list"></div>
+      </div>
+    </section>
+
+    <section class="card full-width">
+      <h2>3. Live Geotagged Defect Map</h2>
+      <div id="map"></div>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
