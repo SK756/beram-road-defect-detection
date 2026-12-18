@@ -64,3 +64,10 @@ async def detect_road_defects(
 @app.get("/api/detections")
 def list_detections():
     return {"count": len(INCIDENT_LOG), "items": INCIDENT_LOG}
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
+
+FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
+
+if FRONTEND_DIR.exists():
+    app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")
