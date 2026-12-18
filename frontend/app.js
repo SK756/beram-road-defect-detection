@@ -107,36 +107,36 @@ async function sendFrameForDetection(imageBlob, filename) {
   if (currentLng !== null) formData.append("longitude", currentLng);
 
   try {
-    const res = await fetch(${API_BASE}/api/detect, { method: "POST", body: formData });
-    if (!res.ok) throw new Error(Server error ());
+    const res = await fetch(`${API_BASE}/api/detect`, { method: "POST", body: formData });
+    if (!res.ok) throw new Error(`Server error (${res.status})`);
     const data = await res.json();
     renderResult(data);
     loadDashboardData();
   } catch (err) {
     statusPill.textContent = "Error";
-    statusMsg.textContent = Detection failed: . Ensure backend is running on port 8000.;
+    statusMsg.textContent = `Detection failed: ${err.message}. Ensure backend is running on port 8000.`;
   }
 }
 
 function renderResult(data) {
   resultPreview.hidden = false;
   annotatedImg.src = data.annotated_image_base64;
-  statusPill.textContent = ${data.total_defects} defect(s);
-  statusMsg.textContent = Inspection # complete using threshold .;
+  statusPill.textContent = `${data.total_defects} defect(s)`;
+  statusMsg.textContent = `Inspection #${data.id} complete using threshold ${confSlider.value}.`;
 
   defectList.innerHTML = data.detections.length
-    ? data.detections.map((d) => 
+    ? data.detections.map((d) => `
         <div class="defect-item">
-          <span><strong></strong> • % conf • % frame</span>
-          <span class="sev-"></span>
+          <span><strong>${d.defect_type}</strong> • ${(d.confidence * 100).toFixed(1)}% conf • ${d.area_percent}% frame</span>
+          <span class="sev-${d.severity}">${d.severity}</span>
         </div>
-      ).join("")
-    : <div class="defect-item">No road defects detected above threshold.</div>;
+      `).join("")
+    : `<div class="defect-item">No road defects detected above threshold.</div>`;
 }
 
 async function loadDashboardData() {
   try {
-    const res = await fetch(${API_BASE}/api/detections);
+    const res = await fetch(`${API_BASE}/api/detections`);
     const data = await res.json();
     allHistoryItems = data.items || [];
 
@@ -158,7 +158,7 @@ async function loadDashboardData() {
       });
 
       if (item.latitude && item.longitude) {
-        const summary = (item.detections || []).map(d => ${d.defect_type} ()).join(", ") || "Clean road";
+        const summary = (item.detections || []).map(d => `${d.defect_type} (${d.severity})`).join(", ") || "Clean road";
         L.circleMarker([item.latitude, item.longitude], {
           radius: 9,
           color: "#ffffff",
@@ -166,30 +166,30 @@ async function loadDashboardData() {
           fillColor: severityColor(topSev),
           fillOpacity: 0.9
         })
-          .bindPopup(<strong>Incident #</strong><br><br><small></small>)
+          .bindPopup(`<strong>Incident #${item.id}</strong><br>${summary}<br><small>${item.timestamp}</small>`)
           .addTo(markersLayer);
       }
 
-      const coords = (item.latitude && item.longitude) ? ${item.latitude},  : "N/A";
-      rows.push(
+      const coords = (item.latitude && item.longitude) ? `${item.latitude}, ${item.longitude}` : "N/A";
+      rows.push(`
         <tr>
-          <td><code></code></td>
-          <td></td>
-          <td></td>
-          <td class="sev-"></td>
-          <td></td>
+          <td><code>${item.id}</code></td>
+          <td>${new Date(item.timestamp).toLocaleString()}</td>
+          <td>${item.total_defects}</td>
+          <td class="sev-${topSev}">${topSev}</td>
+          <td>${coords}</td>
         </tr>
-      );
+      `);
     });
 
     document.getElementById("kpi-scans").textContent = allHistoryItems.length;
     document.getElementById("kpi-defects").textContent = totalDefects;
     document.getElementById("kpi-high").textContent = highCount;
-    document.getElementById("kpi-conf").textContent = confCount ? ${((confSum / confCount) * 100).toFixed(1)}% : "--";
-    document.getElementById("log-count").textContent = ${allHistoryItems.length} record(s);
+    document.getElementById("kpi-conf").textContent = confCount ? `${((confSum / confCount) * 100).toFixed(1)}%` : "--";
+    document.getElementById("log-count").textContent = `${allHistoryItems.length} record(s)`;
     document.getElementById("history-body").innerHTML = rows.length
       ? rows.reverse().join("")
-      : <tr><td colspan="5" class="muted empty-row">No inspections logged yet.</td></tr>;
+      : `<tr><td colspan="5" class="muted empty-row">No inspections logged yet.</td></tr>`;
   } catch (_) {}
 }
 
@@ -197,7 +197,7 @@ document.getElementById("export-csv-btn").addEventListener("click", () => {
   if (!allHistoryItems.length) return;
   const header = "id,timestamp,latitude,longitude,total_defects,top_severity\n";
   const body = allHistoryItems.map(i =>
-    ${i.id},,,,,
+    `${i.id},${i.timestamp},${i.latitude ?? ""},${i.longitude ?? ""},${i.total_defects},${getTopSeverity(i.detections)}`
   ).join("\n");
   const blob = new Blob([header + body], { type: "text/csv" });
   const a = document.createElement("a");
