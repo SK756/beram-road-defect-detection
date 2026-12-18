@@ -21,11 +21,24 @@ const originalImg = document.getElementById("original-img");
 const annotatedImg = document.getElementById("annotated-img");
 const defectList = document.getElementById("defect-list");
 
-const map = L.map("map").setView([21.1458, 79.0882], 13);
+const map = L.map("map", {
+  zoomControl: true,
+  scrollWheelZoom: true
+}).setView([21.1458, 79.0882], 13);
+
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  attribution: "&copy; OpenStreetMap contributors"
+  attribution: "&copy; OpenStreetMap contributors",
+  maxZoom: 19,
+  crossOrigin: true
 }).addTo(map);
+
 const markersLayer = L.layerGroup().addTo(map);
+
+function refreshMapSize() {
+  setTimeout(() => map.invalidateSize(), 250);
+}
+window.addEventListener("load", refreshMapSize);
+window.addEventListener("resize", refreshMapSize);
 
 confSlider.addEventListener("input", () => {
   confVal.textContent = Number(confSlider.value).toFixed(2);
@@ -35,6 +48,7 @@ function updateGPS() {
   const badge = document.getElementById("gps-badge");
   if (!navigator.geolocation) {
     badge.textContent = "GPS: Unsupported";
+    badge.className = "badge badge-warn";
     return;
   }
   navigator.geolocation.getCurrentPosition(
@@ -45,13 +59,14 @@ function updateGPS() {
       document.getElementById("lng-val").textContent = currentLng;
       badge.textContent = "GPS: Locked";
       badge.className = "badge badge-ok";
-      map.setView([currentLat, currentLng], 15);
+      map.setView([currentLat, currentLng], 16);
+      refreshMapSize();
     },
     () => {
       badge.textContent = "GPS: Permission Denied";
       badge.className = "badge badge-warn";
     },
-    { enableHighAccuracy: true }
+    { enableHighAccuracy: true, timeout: 10000 }
   );
 }
 
@@ -114,7 +129,7 @@ async function sendFrameForDetection(imageBlob, filename) {
     loadDashboardData();
   } catch (err) {
     statusPill.textContent = "Error";
-    statusMsg.textContent = `Detection failed: ${err.message}. Ensure backend is running on port 8000.`;
+    statusMsg.textContent = `Detection failed: ${err.message}. Ensure backend is running.`;
   }
 }
 
@@ -132,6 +147,8 @@ function renderResult(data) {
         </div>
       `).join("")
     : `<div class="defect-item">No road defects detected above threshold.</div>`;
+
+  refreshMapSize();
 }
 
 async function loadDashboardData() {
@@ -146,6 +163,7 @@ async function loadDashboardData() {
     let confCount = 0;
 
     markersLayer.clearLayers();
+    const bounds = [];
     const rows = [];
 
     allHistoryItems.forEach((item) => {
@@ -158,15 +176,31 @@ async function loadDashboardData() {
       });
 
       if (item.latitude && item.longitude) {
-        const summary = (item.detections || []).map(d => `${d.defect_type} (${d.severity})`).join(", ") || "Clean road";
-        L.circleMarker([item.latitude, item.longitude], {
-          radius: 9,
+        const lat = Number(item.latitude);
+        const lng = Number(item.longitude);
+        bounds.push([lat, lng]);
+
+        const details = (item.detections || []).length
+          ? item.detections.map(d =>
+              `• ${d.defect_type} (${(d.confidence * 100).toFixed(0)}%) — <b>${d.severity}</b>`
+            ).join("<br>")
+          : "Clean road (no defects)";
+
+        L.circleMarker([lat, lng], {
+          radius: 10,
           color: "#ffffff",
           weight: 2,
           fillColor: severityColor(topSev),
-          fillOpacity: 0.9
+          fillOpacity: 0.95
         })
-          .bindPopup(`<strong>Incident #${item.id}</strong><br>${summary}<br><small>${item.timestamp}</small>`)
+          .bindPopup(
+            `<div style="min-width:180px;font-family:sans-serif;">
+               <strong>Inspection #${item.id}</strong><br>
+               <span style="color:${severityColor(topSev)};font-weight:bold;">Top Severity: ${topSev}</span><br><br>
+               ${details}<br><br>
+               <small><b>Coords:</b> ${lat}, ${lng}<br><b>Time:</b> ${new Date(item.timestamp).toLocaleString()}</small>
+             </div>`
+          )
           .addTo(markersLayer);
       }
 
@@ -181,6 +215,13 @@ async function loadDashboardData() {
         </tr>
       `);
     });
+
+    if (bounds.length === 1) {
+      map.setView(bounds[0], 16);
+    } else if (bounds.length > 1) {
+      map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16 });
+    }
+    refreshMapSize();
 
     document.getElementById("kpi-scans").textContent = allHistoryItems.length;
     document.getElementById("kpi-defects").textContent = totalDefects;
